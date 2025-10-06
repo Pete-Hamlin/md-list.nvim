@@ -9,7 +9,11 @@ M.config = {
     -- Ordered list markers will be detected by pattern
   },
   -- Marker to use for new lists after a colon (defaults to first marker in list_markers)
-  colon_list_marker = nil,
+  colon_list = {
+        enabled = true,
+        marker = nil,
+
+    },
   -- Filetypes where the plugin should be active
   filetypes = { "markdown", "text" }
 }
@@ -17,35 +21,37 @@ M.config = {
 -- Check if the current line is a list item and return its components
 local function parse_list_item(line)
   -- Check for unordered list items (*, -, +, >) that end with a colon
-  for _, marker in ipairs(M.config.list_markers) do
-    local pattern = "^(%s*)(" .. vim.pesc(marker) .. "%s+)(.+):$"
-    local indent, prefix, content = line:match(pattern)
-    if indent and prefix and content then
-      return {
-        type = "unordered_colon",
-        indent = indent,
-        marker = marker,
-        prefix = prefix,
-        content = content,
-        empty = false
-      }
+  if M.config.colon_list.enabled then
+      for _, marker in ipairs(M.config.list_markers) do
+        local pattern = "^(%s*)(" .. vim.pesc(marker) .. "%s+)(.+):$"
+        local indent, prefix, content = line:match(pattern)
+        if indent and prefix and content then
+          return {
+            type = "unordered_colon",
+            indent = indent,
+            marker = marker,
+            prefix = prefix,
+            content = content,
+            empty = false
+          }
+        end
+      end
+
+      -- Check for ordered list items (1., 1), etc.) that end with a colon
+      local indent, number, separator, content = line:match("^(%s*)(%d+)([.)])%s+(.+):$")
+      if indent and number and separator and content then
+        return {
+          type = "ordered_colon",
+          indent = indent,
+          number = tonumber(number),
+          separator = separator,
+          prefix = number .. separator .. " ",
+          content = content,
+          empty = false
+        }
+      end
     end
-  end
-  
-  -- Check for ordered list items (1., 1), etc.) that end with a colon
-  local indent, number, separator, content = line:match("^(%s*)(%d+)([.)])%s+(.+):$")
-  if indent and number and separator and content then
-    return {
-      type = "ordered_colon",
-      indent = indent,
-      number = tonumber(number),
-      separator = separator,
-      prefix = number .. separator .. " ",
-      content = content,
-      empty = false
-    }
-  end
-  
+
   -- Check for unordered list items (*, -, +, >)
   for _, marker in ipairs(M.config.list_markers) do
     local pattern = "^(%s*)(" .. vim.pesc(marker) .. "%s+)(.*)$"
@@ -61,7 +67,7 @@ local function parse_list_item(line)
       }
     end
   end
-  
+
   -- Check for ordered list items (1., 1), etc.)
   local indent, number, separator, content = line:match("^(%s*)(%d+)([.)])%s+(.*)$")
   if indent and number and separator then
@@ -75,26 +81,27 @@ local function parse_list_item(line)
       empty = (content or "") == ""
     }
   end
-  
+
   -- Check for colon-terminated lines (special case for sublists)
-  local indent, content = line:match("^(%s*)(.+):$")
-  if indent and content then
-    return {
-      type = "colon",
-      indent = indent,
-      content = content,
-      empty = false
-    }
+  if M.config.colon_list.enabled then
+    local indent, content = line:match("^(%s*)(.+):$")
+    if indent and content then
+      return {
+        type = "colon",
+        indent = indent,
+        content = content,
+        empty = false
+      }
+    end
   end
-  
   return nil
 end
 
 -- Get the marker to use for colon-based lists
 local function get_colon_marker()
   -- If a specific colon list marker is set, use it
-  if M.config.colon_list_marker then
-    return M.config.colon_list_marker
+  if M.config.colon_list.marker then
+    return M.config.colon_list.marker
   end
   
   -- Otherwise, use the first marker from the list_markers config
